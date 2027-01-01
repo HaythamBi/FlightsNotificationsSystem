@@ -1,23 +1,25 @@
-﻿public class PriceFetcherBackgroundService : BackgroundService
+public class PriceFetcherBackgroundService : BackgroundService
 {
-    private readonly IServiceScopeFactory _serviceScopeFactory;
+    private readonly FlightPriceFetcherService _priceFetcherService;
 
-    public PriceFetcherBackgroundService(IServiceScopeFactory serviceScopeFactory)
+    public PriceFetcherBackgroundService(FlightPriceFetcherService priceFetcherService)
     {
-        _serviceScopeFactory = serviceScopeFactory;
+        _priceFetcherService = priceFetcherService;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        while (!stoppingToken.IsCancellationRequested)
+        try
         {
-            using (var scope = _serviceScopeFactory.CreateScope())
+            while (!stoppingToken.IsCancellationRequested)
             {
-                var priceFetcherService = scope.ServiceProvider.GetRequiredService<FlightPriceFetcherService>();
-                await priceFetcherService.FetchAndSendPriceChangeAsync();
+                await _priceFetcherService.FetchAndSendPriceChangeAsync(stoppingToken);
+                await Task.Delay(TimeSpan.FromSeconds(10), stoppingToken);
             }
-
-            await Task.Delay(10000, stoppingToken); // Polling delay
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            // Expected on host shutdown.
         }
     }
 }

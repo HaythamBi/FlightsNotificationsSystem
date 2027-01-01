@@ -12,14 +12,16 @@ public class Program
         Host.CreateDefaultBuilder(args)
             .ConfigureServices((hostContext, services) =>
             {
-                services.AddSingleton<ServiceBusClient>(provider =>
-                {
-                    var configuration = provider.GetRequiredService<IConfiguration>();
-                    var connectionString = configuration["ServiceBus:ConnectionString"];
-                    return new ServiceBusClient(connectionString);
-                });
+                var configuration = hostContext.Configuration;
+                var connectionString = configuration["ServiceBus:ConnectionString"];
+                if (string.IsNullOrWhiteSpace(connectionString))
+                    throw new InvalidOperationException("Configure ServiceBus__ConnectionString.");
 
-                services.AddScoped<INotificationService, NotificationService>();
+                if (string.IsNullOrWhiteSpace(configuration["ServiceBus:FlightPriceChangeQueue"]))
+                    throw new InvalidOperationException("Configure ServiceBus__FlightPriceChangeQueue.");
+
+                services.AddSingleton(_ => new ServiceBusClient(connectionString));
+                services.AddSingleton<INotificationService, NotificationService>();
                 services.AddHostedService<NotificationWorker>();
             });
 }

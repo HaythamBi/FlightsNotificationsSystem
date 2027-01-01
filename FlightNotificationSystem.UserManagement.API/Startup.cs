@@ -15,8 +15,12 @@ namespace FlightNotificationSystem.UserManagement.API
 
         public void ConfigureServices(IServiceCollection services)
         {
+            var connectionString = Configuration.GetConnectionString("DefaultConnection");
+            if (string.IsNullOrWhiteSpace(connectionString))
+                throw new InvalidOperationException("Configure ConnectionStrings__DefaultConnection.");
+
             services.AddDbContext<ApplicationDbContext>(options =>
-                options.UseSqlServer(Configuration.GetConnectionString("DefaultConnection")));
+                options.UseSqlServer(connectionString));
             services.AddEndpointsApiExplorer();
             services.AddSwaggerGen();
             services.AddControllers();
