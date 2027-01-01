@@ -1,48 +1,36 @@
-﻿using FlightNotificationSystem.Data;
+using FlightNotificationSystem.Data;
 using FlightNotificationSystem.Data.Models;
 using Microsoft.EntityFrameworkCore;
 
-namespace FlightNotificationSystem.AlertManagement.API.Repositories
+namespace FlightNotificationSystem.AlertManagement.API.Repositories;
+
+public sealed class AlertRepository(ApplicationDbContext context) : IAlertRepository
 {
-    public class AlertRepository : IAlertRepository
+    public Task<List<Alert>> GetAlertsAsync(CancellationToken cancellationToken) =>
+        context.Alerts.AsNoTracking().OrderBy(alert => alert.Id).ToListAsync(cancellationToken);
+
+    public Task<Alert?> GetAlertByIdAsync(int id, CancellationToken cancellationToken) =>
+        context.Alerts.SingleOrDefaultAsync(alert => alert.Id == id, cancellationToken);
+
+    public Task<bool> UserExistsAsync(int userId, CancellationToken cancellationToken) =>
+        context.Users.AnyAsync(user => user.Id == userId, cancellationToken);
+
+    public async Task AddAlertAsync(Alert alert, CancellationToken cancellationToken)
     {
-        private readonly ApplicationDbContext _context;
+        context.Alerts.Add(alert);
+        await SaveChangesAsync(cancellationToken);
+    }
 
-        public AlertRepository(ApplicationDbContext context)
-        {
-            _context = context;
-        }
+    public async Task SaveChangesAsync(CancellationToken cancellationToken) =>
+        await context.SaveChangesAsync(cancellationToken);
 
-        public async Task<IEnumerable<Alert>> GetAlertsAsync()
+    public async Task DeleteAlertAsync(int id, CancellationToken cancellationToken)
+    {
+        var alert = await GetAlertByIdAsync(id, cancellationToken);
+        if (alert is not null)
         {
-            return await _context.Alerts.Include(a => a.User).ToListAsync();
-        }
-
-        public async Task<Alert?> GetAlertByIdAsync(int id)
-        {
-            return await _context.Alerts.Include(a => a.User).FirstOrDefaultAsync(a => a.Id == id);
-        }
-
-        public async Task AddAlertAsync(Alert alert)
-        {
-            _context.Alerts.Add(alert);
-            await _context.SaveChangesAsync();
-        }
-
-        public async Task UpdateAlertAsync(Alert alert)
-        {
-            _context.Alerts.Update(alert);
-            await _context.SaveChangesAsync();
-        }
-
-        public async Task DeleteAlertAsync(int id)
-        {
-            var alert = await _context.Alerts.FindAsync(id);
-            if (alert != null)
-            {
-                _context.Alerts.Remove(alert);
-                await _context.SaveChangesAsync();
-            }
+            context.Alerts.Remove(alert);
+            await SaveChangesAsync(cancellationToken);
         }
     }
 }

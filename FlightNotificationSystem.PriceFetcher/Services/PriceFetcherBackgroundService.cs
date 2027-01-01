@@ -1,19 +1,15 @@
-public class PriceFetcherBackgroundService : BackgroundService
+namespace FlightNotificationSystem.PriceFetcher;
+
+public sealed class PriceFetcherBackgroundService(FlightPriceFetcherService priceFetcherService)
+    : BackgroundService
 {
-    private readonly FlightPriceFetcherService _priceFetcherService;
-
-    public PriceFetcherBackgroundService(FlightPriceFetcherService priceFetcherService)
-    {
-        _priceFetcherService = priceFetcherService;
-    }
-
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         try
         {
             while (!stoppingToken.IsCancellationRequested)
             {
-                await _priceFetcherService.FetchAndSendPriceChangeAsync(stoppingToken);
+                await priceFetcherService.FetchAndSendPriceChangeAsync(stoppingToken);
                 await Task.Delay(TimeSpan.FromSeconds(10), stoppingToken);
             }
         }

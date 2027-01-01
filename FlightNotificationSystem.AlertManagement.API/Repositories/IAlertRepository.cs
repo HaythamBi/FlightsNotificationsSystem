@@ -1,13 +1,13 @@
-﻿using FlightNotificationSystem.Data.Models;
+using FlightNotificationSystem.Data.Models;
 
-namespace FlightNotificationSystem.AlertManagement.API.Repositories
+namespace FlightNotificationSystem.AlertManagement.API.Repositories;
+
+public interface IAlertRepository
 {
-    public interface IAlertRepository
-    {
-        Task<IEnumerable<Alert>> GetAlertsAsync();
-        Task<Alert?> GetAlertByIdAsync(int id);
-        Task AddAlertAsync(Alert alert);
-        Task UpdateAlertAsync(Alert alert);
-        Task DeleteAlertAsync(int id);
-    }
+    Task<List<Alert>> GetAlertsAsync(CancellationToken cancellationToken);
+    Task<Alert?> GetAlertByIdAsync(int id, CancellationToken cancellationToken);
+    Task<bool> UserExistsAsync(int userId, CancellationToken cancellationToken);
+    Task AddAlertAsync(Alert alert, CancellationToken cancellationToken);
+    Task SaveChangesAsync(CancellationToken cancellationToken);
+    Task DeleteAlertAsync(int id, CancellationToken cancellationToken);
 }

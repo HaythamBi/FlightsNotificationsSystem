@@ -1,26 +1,32 @@
-﻿using Azure.Messaging.ServiceBus;
+using System.Text.Json;
+using Azure.Messaging.ServiceBus;
 using FlightNotificationSystem.Notification.Interfaces;
 using FlightNotificationSystem.Shared.Models;
 
-public class NotificationService : INotificationService
+namespace FlightNotificationSystem.Notification.Services;
+
+public sealed class NotificationService : INotificationService
 {
     private readonly ServiceBusProcessor _processor;
     private readonly ILogger<NotificationService> _logger;
 
-    public NotificationService(ServiceBusClient serviceBusClient, IConfiguration configuration, ILogger<NotificationService> logger)
+    public NotificationService(ServiceBusClient client, IConfiguration configuration, ILogger<NotificationService> logger)
     {
-        var queueName = configuration["ServiceBus:FlightPriceChangeQueue"]!;
-        _processor = serviceBusClient.CreateProcessor(queueName, new ServiceBusProcessorOptions { AutoCompleteMessages = false });
         _logger = logger;
+        _processor = client.CreateProcessor(configuration["ServiceBus:NotificationsQueue"]!,
+            new ServiceBusProcessorOptions { AutoCompleteMessages = false });
     }
 
     public async Task StartProcessingAsync(CancellationToken cancellationToken)
     {
-        _processor.ProcessMessageAsync += MessageHandler;
-        _processor.ProcessErrorAsync += ErrorHandler;
-
+        _processor.ProcessMessageAsync += HandleMessageAsync;
+        _processor.ProcessErrorAsync += args =>
+        {
+            _logger.LogError(args.Exception, "Notification processing failed ({ErrorSource})", args.ErrorSource);
+            return Task.CompletedTask;
+        };
         await _processor.StartProcessingAsync(cancellationToken);
-        _logger.LogInformation("Started processing messages.");
+        _logger.LogInformation("Listening for triggered alerts.");
     }
 
     public async Task StopProcessingAsync()
@@ -34,34 +40,32 @@ public class NotificationService : INotificationService
         {
             await _processor.DisposeAsync();
         }
-        _logger.LogInformation("Stopped processing messages.");
     }
 
-    private async Task MessageHandler(ProcessMessageEventArgs args)
+    private async Task HandleMessageAsync(ProcessMessageEventArgs args)
     {
-        var alertMessage = AlertMessage.FromJson(args.Message.Body.ToString());
+        AlertTriggered? notification;
+        try
+        {
+            notification = args.Message.Body.ToObjectFromJson<AlertTriggered>();
+        }
+        catch (JsonException)
+        {
+            notification = null;
+        }
 
-        _logger.LogInformation($"Received message: {alertMessage.ToJson()}");
+        if (args.Message.Subject != nameof(AlertTriggered) || notification is null || !notification.IsValid())
+        {
+            await args.DeadLetterMessageAsync(args.Message, "InvalidNotification",
+                cancellationToken: args.CancellationToken);
+            return;
+        }
 
-        // Process the flight price change and notify users
-        await SendNotificationAsync(alertMessage.UserId, "Price changed for your flight!");
+        // Console output is the explicit demo delivery channel. No email/push provider or PII is needed.
+        _logger.LogInformation(
+            "ALERT TRIGGERED: user {UserId}, alert {AlertId}, flight {FlightNumber}, EUR {Price} <= target EUR {TargetPrice}",
+            notification.UserId, notification.AlertId, notification.FlightNumber, notification.Price, notification.TargetPrice);
 
         await args.CompleteMessageAsync(args.Message, args.CancellationToken);
     }
-
-    private Task ErrorHandler(ProcessErrorEventArgs args)
-    {
-        _logger.LogError($"Error occurred: {args.Exception.Message}");
-        return Task.CompletedTask;
-    }
-
-    public Task SendNotificationAsync(string userId, string message)
-    {
-        // Implement the logic to send a push notification to the user.
-        // This could involve using a third-party push notification service.
-        _logger.LogInformation($"Sending notification to user {userId}: {message}");
-        return Task.CompletedTask;
-    }
-
-   
 }

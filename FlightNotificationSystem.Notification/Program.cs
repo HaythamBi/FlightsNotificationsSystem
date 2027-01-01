@@ -1,27 +1,19 @@
 using Azure.Messaging.ServiceBus;
 using FlightNotificationSystem.Notification.Interfaces;
+using FlightNotificationSystem.Notification.Services;
 
-public class Program
-{
-    public static void Main(string[] args)
+Host.CreateDefaultBuilder(args)
+    .ConfigureServices((context, services) =>
     {
-        CreateHostBuilder(args).Build().Run();
-    }
+        var configuration = context.Configuration;
+        var connection = configuration["ServiceBus:ConnectionString"];
+        var queue = configuration["ServiceBus:NotificationsQueue"];
+        if (string.IsNullOrWhiteSpace(connection) || string.IsNullOrWhiteSpace(queue))
+            throw new InvalidOperationException("Configure ServiceBus__ConnectionString and ServiceBus__NotificationsQueue.");
 
-    public static IHostBuilder CreateHostBuilder(string[] args) =>
-        Host.CreateDefaultBuilder(args)
-            .ConfigureServices((hostContext, services) =>
-            {
-                var configuration = hostContext.Configuration;
-                var connectionString = configuration["ServiceBus:ConnectionString"];
-                if (string.IsNullOrWhiteSpace(connectionString))
-                    throw new InvalidOperationException("Configure ServiceBus__ConnectionString.");
-
-                if (string.IsNullOrWhiteSpace(configuration["ServiceBus:FlightPriceChangeQueue"]))
-                    throw new InvalidOperationException("Configure ServiceBus__FlightPriceChangeQueue.");
-
-                services.AddSingleton(_ => new ServiceBusClient(connectionString));
-                services.AddSingleton<INotificationService, NotificationService>();
-                services.AddHostedService<NotificationWorker>();
-            });
-}
+        services.AddSingleton(_ => new ServiceBusClient(connection));
+        services.AddSingleton<INotificationService, NotificationService>();
+        services.AddHostedService<NotificationWorker>();
+    })
+    .Build()
+    .Run();

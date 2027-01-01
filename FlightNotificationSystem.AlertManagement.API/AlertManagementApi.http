@@ -1,6 +1,15 @@
-@AlertManagementApi_HostAddress = http://localhost:5192
+@host = http://localhost:5192
 
-GET {{AlertManagementApi_HostAddress}}/weatherforecast/
+### Create a price alert (replace userId with the ID returned by the user API)
+POST {{host}}/api/alert
+Content-Type: application/json
+
+{
+  "userId": 1,
+  "flightNumber": "DEMO123",
+  "targetPrice": 150.00
+}
+
+### List alerts and check isTargetReached
+GET {{host}}/api/alert
 Accept: application/json
-
-###

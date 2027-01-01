@@ -1,30 +1,48 @@
-﻿using Azure.Messaging.ServiceBus;
+using Azure.Messaging.ServiceBus;
 using FlightNotificationSystem.Shared.Models;
 
-public class FlightPriceFetcherService
-{
-    private readonly ServiceBusClient _serviceBusClient;
-    private readonly string _queueName;
+namespace FlightNotificationSystem.PriceFetcher;
 
-    public FlightPriceFetcherService(ServiceBusClient serviceBusClient, IConfiguration configuration)
+// A deterministic demo feed, not a live airline API. Each cycle crosses typical target prices.
+public sealed class FlightPriceFetcherService : IAsyncDisposable
+{
+    private static readonly decimal[] Prices = [240m, 180m, 120m, 240m];
+    private readonly ServiceBusSender _sender;
+    private readonly string _flightNumber;
+    private readonly string _airline;
+    private readonly ILogger<FlightPriceFetcherService> _logger;
+    private int _nextPrice;
+
+    public FlightPriceFetcherService(ServiceBusClient client, IConfiguration configuration,
+        ILogger<FlightPriceFetcherService> logger)
     {
-        _serviceBusClient = serviceBusClient;
-        _queueName = configuration["ServiceBus:FlightPriceChangeQueue"]!;
+        _sender = client.CreateSender(configuration["ServiceBus:PriceUpdatesQueue"]!);
+        _flightNumber = configuration["DemoFlight:FlightNumber"]!.Trim().ToUpperInvariant();
+        _airline = configuration["DemoFlight:Airline"]!.Trim();
+        _logger = logger;
     }
 
     public async Task FetchAndSendPriceChangeAsync(CancellationToken cancellationToken)
     {
-        // Fetch flight prices from external sources
-        var fetchedPrice = 100; // Example price
-        var alertMessage = new AlertMessage
+        var update = new FlightPriceUpdated
         {
-            FlightId = 1,
-            Price = fetchedPrice,
-            UserId = "user123"
+            FlightNumber = _flightNumber,
+            Airline = _airline,
+            Price = Prices[_nextPrice],
+            ObservedAt = DateTimeOffset.UtcNow
         };
 
-        await using var sender = _serviceBusClient.CreateSender(_queueName);
-        var message = new ServiceBusMessage(alertMessage.ToJson());
-        await sender.SendMessageAsync(message, cancellationToken);
+        var message = new ServiceBusMessage(BinaryData.FromObjectAsJson(update))
+        {
+            MessageId = Guid.NewGuid().ToString("N"),
+            Subject = nameof(FlightPriceUpdated),
+            ContentType = "application/json"
+        };
+
+        await _sender.SendMessageAsync(message, cancellationToken);
+        _logger.LogInformation("Published {FlightNumber} at EUR {Price}", update.FlightNumber, update.Price);
+        _nextPrice = (_nextPrice + 1) % Prices.Length;
     }
+
+    public ValueTask DisposeAsync() => _sender.DisposeAsync();
 }

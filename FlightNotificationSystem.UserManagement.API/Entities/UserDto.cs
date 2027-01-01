@@ -1,9 +1,3 @@
-﻿namespace FlightNotificationSystem.UserManagement.API.Entities
-{
-    public class UserDto
-    {
-        public int Id { get; set; }
-        public required string Name { get; set; }
-        public required string Email { get; set; }
-    }
-}
+namespace FlightNotificationSystem.UserManagement.API.Entities;
+
+public sealed record UserDto(int Id, string Name, string Email);

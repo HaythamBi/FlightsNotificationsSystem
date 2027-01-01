@@ -17,12 +17,18 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FlightNotificationSystem.Fl
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FlightNotificationSystem.Shared", "FlightNotificationSystem.Shared\FlightNotificationSystem.Shared.csproj", "{E241227E-BC5D-4802-A907-00CED160D128}"
 EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "FlightNotificationSystem.Tests", "FlightNotificationSystem.Tests\FlightNotificationSystem.Tests.csproj", "{90EE4C2B-6727-4F5C-8E2B-049EDF0BFD6E}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
 		Release|Any CPU = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{90EE4C2B-6727-4F5C-8E2B-049EDF0BFD6E}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{90EE4C2B-6727-4F5C-8E2B-049EDF0BFD6E}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{90EE4C2B-6727-4F5C-8E2B-049EDF0BFD6E}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{90EE4C2B-6727-4F5C-8E2B-049EDF0BFD6E}.Release|Any CPU.Build.0 = Release|Any CPU
 		{044AB931-2794-4704-99D6-AC6C7C83E60E}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{044AB931-2794-4704-99D6-AC6C7C83E60E}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{044AB931-2794-4704-99D6-AC6C7C83E60E}.Release|Any CPU.ActiveCfg = Release|Any CPU

@@ -1,6 +1,14 @@
-@UserManagementApi_HostAddress = http://localhost:5042
+@host = http://localhost:5042
 
-GET {{UserManagementApi_HostAddress}}/weatherforecast/
+### Create a demo user (copy the returned id into the alert request)
+POST {{host}}/api/user
+Content-Type: application/json
+
+{
+  "name": "Demo Traveler",
+  "email": "traveler@example.test"
+}
+
+### Retrieve the user
+GET {{host}}/api/user/1
 Accept: application/json
-
-###

@@ -1,35 +1,34 @@
-using FlightNotificationSystem.Data;
-using FlightNotificationSystem.FlightPriceChangeChecker.Interfaces;
+using System.Text.Json;
+using Azure.Messaging.ServiceBus;
+using FlightNotificationSystem.FlightPriceChangeChecker.Services;
+using FlightNotificationSystem.Shared.Models;
 
-public class PriceChangeWorker : BackgroundService
+namespace FlightNotificationSystem.FlightPriceChangeChecker;
+
+public sealed class PriceChangeWorker(
+    ServiceBusClient client,
+    IConfiguration configuration,
+    IServiceScopeFactory scopes,
+    ILogger<PriceChangeWorker> logger) : BackgroundService
 {
-    private readonly ILogger<PriceChangeWorker> _logger;
-    private readonly IServiceScopeFactory _serviceScopeFactory;
-
-    public PriceChangeWorker(IServiceScopeFactory serviceScopeFactory, ILogger<PriceChangeWorker> logger)
-    {
-        _logger = logger;
-        _serviceScopeFactory = serviceScopeFactory;
-    }
-
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        _logger.LogInformation("Price Change Worker running.");
+        await using var processor = client.CreateProcessor(
+            configuration["ServiceBus:PriceUpdatesQueue"]!,
+            new ServiceBusProcessorOptions { AutoCompleteMessages = false, MaxConcurrentCalls = 1 });
+
+        processor.ProcessMessageAsync += HandleMessageAsync;
+        processor.ProcessErrorAsync += args =>
+        {
+            logger.LogError(args.Exception, "Price update processing failed ({ErrorSource})", args.ErrorSource);
+            return Task.CompletedTask;
+        };
+
         try
         {
-            while (!stoppingToken.IsCancellationRequested)
-            {
-                // A fresh unit of work per iteration; never retain a scoped DbContext in the hosted singleton.
-                await using (var scope = _serviceScopeFactory.CreateAsyncScope())
-                {
-                    var checker = scope.ServiceProvider.GetRequiredService<IFlightPriceChangeChecker>();
-                    var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-                    var queueService = scope.ServiceProvider.GetRequiredService<IQueueService>();
-                    await checker.CheckPriceChangesAsync(dbContext, queueService, stoppingToken);
-                }
-
-                await Task.Delay(TimeSpan.FromMinutes(1), stoppingToken);
-            }
+            await processor.StartProcessingAsync(stoppingToken);
+            logger.LogInformation("Listening for flight price updates.");
+            await Task.Delay(Timeout.InfiniteTimeSpan, stoppingToken);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
@@ -37,7 +36,33 @@ public class PriceChangeWorker : BackgroundService
         }
         finally
         {
-            _logger.LogInformation("Price Change Worker is stopping.");
+            if (processor.IsProcessing)
+                await processor.StopProcessingAsync();
         }
+    }
+
+    private async Task HandleMessageAsync(ProcessMessageEventArgs args)
+    {
+        FlightPriceUpdated? update;
+        try
+        {
+            update = args.Message.Body.ToObjectFromJson<FlightPriceUpdated>();
+        }
+        catch (JsonException)
+        {
+            update = null;
+        }
+
+        if (args.Message.Subject != nameof(FlightPriceUpdated) || update is null || !update.IsValid())
+        {
+            await args.DeadLetterMessageAsync(args.Message, "InvalidPriceUpdate",
+                cancellationToken: args.CancellationToken);
+            return;
+        }
+
+        await using var scope = scopes.CreateAsyncScope();
+        var handler = scope.ServiceProvider.GetRequiredService<FlightPriceUpdateHandler>();
+        await handler.HandleAsync(update, args.Message.MessageId, args.CancellationToken);
+        await args.CompleteMessageAsync(args.Message, args.CancellationToken);
     }
 }
