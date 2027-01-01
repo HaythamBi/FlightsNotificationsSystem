@@ -396,3 +396,46 @@ FodyWeavers.xsd
 
 # JetBrains Rider
 *.sln.iml
+
+# Local configuration and credentials (keep shared appsettings templates secret-free)
+.env
+.env.*
+*.env
+.envrc
+!.env.example
+!.env.sample
+secrets.json
+secrets.*.json
+credentials.json
+local.settings.json
+appsettings.[Ll]ocal.json
+appsettings.*.[Ll]ocal.json
+appsettings.*.user.json
+*.pem
+*.key
+*.p12
+id_rsa
+id_ed25519
+
+# Local database, test and editor artifacts
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.sqlite-shm
+*.sqlite-wal
+*.sqlite3-shm
+*.sqlite3-wal
+.DS_Store
+Thumbs.db
+.idea/
+
+# Accidental archives and packages
+*.zip
+*.7z
+*.rar
+*.tar
+*.tar.gz
+*.tgz
+*.gz
