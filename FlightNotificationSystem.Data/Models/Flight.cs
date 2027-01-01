@@ -3,8 +3,8 @@
     public class Flight
     {
         public int Id { get; set; }
-        public string FlightNumber { get; set; }
-        public string Airline { get; set; }
+        public required string FlightNumber { get; set; }
+        public required string Airline { get; set; }
         public decimal Price { get; set; }
     }
 }

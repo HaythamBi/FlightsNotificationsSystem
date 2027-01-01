@@ -18,7 +18,7 @@ namespace FlightNotificationSystem.AlertManagement.API.Repositories
             return await _context.Alerts.Include(a => a.User).ToListAsync();
         }
 
-        public async Task<Alert> GetAlertByIdAsync(int id)
+        public async Task<Alert?> GetAlertByIdAsync(int id)
         {
             return await _context.Alerts.Include(a => a.User).FirstOrDefaultAsync(a => a.Id == id);
         }
