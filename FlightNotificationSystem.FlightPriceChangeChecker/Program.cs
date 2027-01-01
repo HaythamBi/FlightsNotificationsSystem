@@ -1,37 +1,32 @@
 using Azure.Messaging.ServiceBus;
 using FlightNotificationSystem.Data;
+using FlightNotificationSystem.FlightPriceChangeChecker;
 using FlightNotificationSystem.FlightPriceChangeChecker.Interfaces;
 using FlightNotificationSystem.FlightPriceChangeChecker.Services;
 using Microsoft.EntityFrameworkCore;
 
-public class Program
-{
-    public static void Main(string[] args)
+Host.CreateDefaultBuilder(args)
+    .ConfigureServices((context, services) =>
     {
-        CreateHostBuilder(args).Build().Run();
-    }
+        var configuration = context.Configuration;
+        var connectionString = configuration["ServiceBus:ConnectionString"];
+        var priceQueue = configuration["ServiceBus:PriceUpdatesQueue"];
+        var notificationsQueue = configuration["ServiceBus:NotificationsQueue"];
+        var database = configuration.GetConnectionString("DefaultConnection");
 
-    public static IHostBuilder CreateHostBuilder(string[] args) =>
-        Host.CreateDefaultBuilder(args)
-            .ConfigureServices((hostContext, services) =>
-            {
-                var configuration = hostContext.Configuration;
-                var connectionString = configuration["ServiceBus:ConnectionString"];
-                if (string.IsNullOrWhiteSpace(connectionString))
-                    throw new InvalidOperationException("Configure ServiceBus__ConnectionString.");
+        if (string.IsNullOrWhiteSpace(connectionString) || string.IsNullOrWhiteSpace(priceQueue) ||
+            string.IsNullOrWhiteSpace(notificationsQueue))
+            throw new InvalidOperationException("Configure the ServiceBus connection and both queue names.");
+        if (string.Equals(priceQueue, notificationsQueue, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Price updates and notifications must use different queues.");
+        if (string.IsNullOrWhiteSpace(database))
+            throw new InvalidOperationException("Configure ConnectionStrings__DefaultConnection.");
 
-                if (string.IsNullOrWhiteSpace(configuration["ServiceBus:FlightPriceChangeQueue"]))
-                    throw new InvalidOperationException("Configure ServiceBus__FlightPriceChangeQueue.");
-
-                services.AddSingleton(_ => new ServiceBusClient(connectionString));
-                var databaseConnectionString = configuration.GetConnectionString("DefaultConnection");
-                if (string.IsNullOrWhiteSpace(databaseConnectionString))
-                    throw new InvalidOperationException("Configure ConnectionStrings__DefaultConnection.");
-
-                services.AddDbContext<ApplicationDbContext>(options =>
-                    options.UseSqlServer(databaseConnectionString));
-                services.AddSingleton<IQueueService, QueueService>();
-                services.AddScoped<IFlightPriceChangeChecker, FlightPriceChangeChecker>();
-                services.AddHostedService<PriceChangeWorker>();
-            });
-}
+        services.AddSingleton(_ => new ServiceBusClient(connectionString));
+        services.AddDbContext<ApplicationDbContext>(options => options.UseSqlServer(database));
+        services.AddSingleton<INotificationPublisher, ServiceBusNotificationPublisher>();
+        services.AddScoped<FlightPriceUpdateHandler>();
+        services.AddHostedService<PriceChangeWorker>();
+    })
+    .Build()
+    .Run();

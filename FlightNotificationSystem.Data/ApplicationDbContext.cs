@@ -1,71 +1,39 @@
-﻿using Microsoft.EntityFrameworkCore;
 using FlightNotificationSystem.Data.Models;
+using Microsoft.EntityFrameworkCore;
 
-namespace FlightNotificationSystem.Data
+namespace FlightNotificationSystem.Data;
+
+public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options) : DbContext(options)
 {
-    public class ApplicationDbContext : DbContext
+    public DbSet<User> Users => Set<User>();
+    public DbSet<Flight> Flights => Set<Flight>();
+    public DbSet<Alert> Alerts => Set<Alert>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        public DbSet<User> Users { get; set; }
-        public DbSet<Flight> Flights { get; set; }
-        public DbSet<Alert> Alerts { get; set; }
-        public DbSet<UserAlert> UserAlerts { get; set; }
-        public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options) : base(options)
+        modelBuilder.Entity<User>(entity =>
         {
-        }
+            entity.Property(user => user.Name).IsRequired().HasMaxLength(100);
+            entity.Property(user => user.Email).IsRequired().HasMaxLength(100);
+        });
 
-
-        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        modelBuilder.Entity<Flight>(entity =>
         {
-            base.OnModelCreating(modelBuilder);
+            entity.HasIndex(flight => flight.FlightNumber).IsUnique();
+            entity.Property(flight => flight.FlightNumber).IsRequired().HasMaxLength(50);
+            entity.Property(flight => flight.Airline).IsRequired().HasMaxLength(100);
+            entity.Property(flight => flight.Price).HasPrecision(18, 2);
+        });
 
-            modelBuilder.Entity<User>()
-            .HasKey(u => u.Id);
-
-            modelBuilder.Entity<Flight>()
-                .HasKey(f => f.Id);
-
-            modelBuilder.Entity<Alert>()
-                .HasKey(a => a.Id);
-
-            modelBuilder.Entity<UserAlert>()
-                .HasKey(ua => ua.UserAlertId);
-
-            modelBuilder.Entity<UserAlert>()
-                .HasOne(ua => ua.Alert)
+        modelBuilder.Entity<Alert>(entity =>
+        {
+            entity.HasIndex(alert => alert.FlightNumber);
+            entity.Property(alert => alert.FlightNumber).IsRequired().HasMaxLength(50);
+            entity.Property(alert => alert.TargetPrice).HasPrecision(18, 2);
+            entity.HasOne<User>()
                 .WithMany()
-                .HasForeignKey(ua => ua.AlertId);
-
-            // Configure the User entity
-            modelBuilder.Entity<User>(entity =>
-            {
-                entity.HasKey(e => e.Id);
-                entity.Property(e => e.Name).IsRequired().HasMaxLength(100);
-                entity.Property(e => e.Email).IsRequired().HasMaxLength(100);
-            });
-
-            // Configure the Flight entity
-            modelBuilder.Entity<Flight>(entity =>
-            {
-                entity.HasKey(e => e.Id);
-                entity.Property(e => e.FlightNumber).IsRequired().HasMaxLength(50);
-                entity.Property(e => e.Airline).IsRequired().HasMaxLength(100);
-                entity.Property(e => e.Price).IsRequired().HasColumnType("decimal(18,2)");
-            });
-
-            // Configure the Alert entity
-            modelBuilder.Entity<Alert>(entity =>
-            {
-                entity.HasKey(e => e.Id);
-                entity.Property(e => e.FlightNumber).IsRequired().HasMaxLength(50);
-                entity.Property(e => e.TargetPrice).IsRequired().HasColumnType("decimal(18,2)");
-                entity.Property(e => e.AlertDate).IsRequired();
-
-                entity.HasOne(a => a.User)
-                      .WithMany()
-                      .HasForeignKey(a => a.UserId)
-                      .OnDelete(DeleteBehavior.Cascade);
-
-            });
-        }
+                .HasForeignKey(alert => alert.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
     }
 }

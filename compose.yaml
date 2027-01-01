@@ -1,0 +1,24 @@
+name: flights-notifications-demo
+services:
+  mssql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "${ACCEPT_EULA:?Review the SQL Server and Service Bus emulator license terms and opt in}"
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: "${MSSQL_SA_PASSWORD:?Set a strong local development password}"
+    ports:
+      - "127.0.0.1:1433:1433"
+  emulator:
+    image: mcr.microsoft.com/azure-messaging/servicebus-emulator:latest
+    depends_on:
+      - mssql
+    environment:
+      ACCEPT_EULA: "${ACCEPT_EULA:?Review the SQL Server and Service Bus emulator license terms and opt in}"
+      MSSQL_SA_PASSWORD: "${MSSQL_SA_PASSWORD:?Set a strong local development password}"
+      SQL_SERVER: mssql
+      SQL_WAIT_INTERVAL: "30"
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:5300:5300"
+    volumes:
+      - "./demo/servicebus.config.json:/ServiceBus_Emulator/ConfigFiles/Config.json:ro"

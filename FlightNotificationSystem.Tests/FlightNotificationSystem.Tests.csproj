@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.0.1" />
+    <PackageReference Include="xunit.v3" Version="3.2.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.16" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../FlightNotificationSystem.FlightPriceChangeChecker/FlightNotificationSystem.FlightPriceChangeChecker.csproj" />
+    <ProjectReference Include="../FlightNotificationSystem.Data/FlightNotificationSystem.Data.csproj" />
+    <ProjectReference Include="../FlightNotificationSystem.Shared/FlightNotificationSystem.Shared.csproj" />
+    <ProjectReference Include="../FlightNotificationSystem.UserManagement.API/FlightNotificationSystem.UserManagement.API.csproj" />
+    <ProjectReference Include="../FlightNotificationSystem.AlertManagement.API/FlightNotificationSystem.AlertManagement.API.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,74 +1,48 @@
-﻿using FlightNotificationSystem.UserManagement.API.Repositories;
-using Microsoft.AspNetCore.Mvc;
 using FlightNotificationSystem.Data.Models;
 using FlightNotificationSystem.UserManagement.API.Entities;
+using FlightNotificationSystem.UserManagement.API.Repositories;
+using Microsoft.AspNetCore.Mvc;
 
-namespace FlightNotificationSystem.UserManagement.API.Controllers
+namespace FlightNotificationSystem.UserManagement.API.Controllers;
+
+[Route("api/[controller]")]
+[ApiController]
+public sealed class UserController(IUserRepository repository) : ControllerBase
 {
-    [Route("api/[controller]")]
-    [ApiController]
-    public class UserController : ControllerBase
+    [HttpGet("{id:int}")]
+    public async Task<IActionResult> GetUser(int id, CancellationToken cancellationToken)
     {
-        private readonly IUserRepository _userRepository;
-
-        public UserController(IUserRepository userRepository)
-        {
-            _userRepository = userRepository;
-        }
-
-        [HttpGet("{id}")]
-        public async Task<IActionResult> GetUser(int id)
-        {
-            var user = await _userRepository.GetUserByIdAsync(id);
-            if (user == null)
-            {
-                return NotFound();
-            }
-
-            var userDto = new UserDto
-            {
-                Id = user.Id,
-                Name = user.Name,
-                Email = user.Email
-            };
-
-            return Ok(userDto);
-        }
-
-        [HttpPost]
-        public async Task<IActionResult> CreateUser([FromBody] UserDto userDto)
-        {
-            var user = new User
-            {
-                Name = userDto.Name,
-                Email = userDto.Email
-            };
-
-            await _userRepository.AddUserAsync(user);
-            return CreatedAtAction(nameof(GetUser), new { id = user.Id }, userDto);
-        }
-
-        [HttpPut("{id}")]
-        public async Task<IActionResult> UpdateUser(int id, [FromBody] UserDto userDto)
-        {
-            var user = await _userRepository.GetUserByIdAsync(id);
-            if (user == null)
-            {
-                return NotFound();
-            }
-
-            user.Name = userDto.Name;
-            user.Email = userDto.Email;
-
-            await _userRepository.UpdateUserAsync(user);
-            return NoContent();
-        }
-
-        [HttpDelete("{id}")]
-        public async Task<IActionResult> DeleteUser(int id)
-        {
-            await _userRepository.DeleteUserAsync(id);
-            return NoContent();
-        }
+        var user = await repository.GetUserByIdAsync(id, cancellationToken);
+        return user is null ? NotFound() : Ok(ToDto(user));
     }
+
+    [HttpPost]
+    public async Task<IActionResult> CreateUser(UserRequest request, CancellationToken cancellationToken)
+    {
+        var user = new User { Name = request.Name.Trim(), Email = request.Email.Trim() };
+        await repository.AddUserAsync(user, cancellationToken);
+        return CreatedAtAction(nameof(GetUser), new { id = user.Id }, ToDto(user));
+    }
+
+    [HttpPut("{id:int}")]
+    public async Task<IActionResult> UpdateUser(int id, UserRequest request, CancellationToken cancellationToken)
+    {
+        var user = await repository.GetUserByIdAsync(id, cancellationToken);
+        if (user is null)
+            return NotFound();
+
+        user.Name = request.Name.Trim();
+        user.Email = request.Email.Trim();
+        await repository.SaveChangesAsync(cancellationToken);
+        return NoContent();
+    }
+
+    [HttpDelete("{id:int}")]
+    public async Task<IActionResult> DeleteUser(int id, CancellationToken cancellationToken)
+    {
+        await repository.DeleteUserAsync(id, cancellationToken);
+        return NoContent();
+    }
+
+    private static UserDto ToDto(User user) => new(user.Id, user.Name, user.Email);
 }
