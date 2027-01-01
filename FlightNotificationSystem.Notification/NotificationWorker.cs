@@ -1,4 +1,4 @@
-﻿using FlightNotificationSystem.Notification.Interfaces;
+using FlightNotificationSystem.Notification.Interfaces;
 
 public class NotificationWorker : BackgroundService
 {
@@ -14,19 +14,19 @@ public class NotificationWorker : BackgroundService
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         _logger.LogInformation("Notification Worker running.");
-
-        // Start processing messages from the queue
-        await _notificationService.StartProcessingAsync();
-
-        while (!stoppingToken.IsCancellationRequested)
+        try
         {
-            // Wait for a bit before checking the cancellation token
-            await Task.Delay(1000, stoppingToken);
+            await _notificationService.StartProcessingAsync(stoppingToken);
+            await Task.Delay(Timeout.InfiniteTimeSpan, stoppingToken);
         }
-
-        _logger.LogInformation("Notification Worker is stopping.");
-
-        // Stop processing messages from the queue
-        await _notificationService.StopProcessingAsync();
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            // Expected on host shutdown.
+        }
+        finally
+        {
+            _logger.LogInformation("Notification Worker is stopping.");
+            await _notificationService.StopProcessingAsync();
+        }
     }
 }

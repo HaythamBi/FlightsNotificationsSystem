@@ -2,7 +2,7 @@
 {
     public interface INotificationService
     {
-        Task StartProcessingAsync();
+        Task StartProcessingAsync(CancellationToken cancellationToken);
 
         Task StopProcessingAsync();
     }

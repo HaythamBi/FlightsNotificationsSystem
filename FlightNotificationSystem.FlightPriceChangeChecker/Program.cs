@@ -1,5 +1,8 @@
 using Azure.Messaging.ServiceBus;
+using FlightNotificationSystem.Data;
 using FlightNotificationSystem.FlightPriceChangeChecker.Interfaces;
+using FlightNotificationSystem.FlightPriceChangeChecker.Services;
+using Microsoft.EntityFrameworkCore;
 
 public class Program
 {
@@ -10,19 +13,24 @@ public class Program
 
     public static IHostBuilder CreateHostBuilder(string[] args) =>
         Host.CreateDefaultBuilder(args)
-            .ConfigureAppConfiguration((context, config) =>
-            {
-                config.AddJsonFile("appsettings.json", optional: true, reloadOnChange: true);
-            })
             .ConfigureServices((hostContext, services) =>
             {
-                services.AddSingleton<ServiceBusClient>(provider =>
-                {
-                    var configuration = provider.GetRequiredService<IConfiguration>();
-                    var connectionString = configuration["ServiceBus:ConnectionString"];
-                    return new ServiceBusClient(connectionString);
-                });
+                var configuration = hostContext.Configuration;
+                var connectionString = configuration["ServiceBus:ConnectionString"];
+                if (string.IsNullOrWhiteSpace(connectionString))
+                    throw new InvalidOperationException("Configure ServiceBus__ConnectionString.");
 
+                if (string.IsNullOrWhiteSpace(configuration["ServiceBus:FlightPriceChangeQueue"]))
+                    throw new InvalidOperationException("Configure ServiceBus__FlightPriceChangeQueue.");
+
+                services.AddSingleton(_ => new ServiceBusClient(connectionString));
+                var databaseConnectionString = configuration.GetConnectionString("DefaultConnection");
+                if (string.IsNullOrWhiteSpace(databaseConnectionString))
+                    throw new InvalidOperationException("Configure ConnectionStrings__DefaultConnection.");
+
+                services.AddDbContext<ApplicationDbContext>(options =>
+                    options.UseSqlServer(databaseConnectionString));
+                services.AddSingleton<IQueueService, QueueService>();
                 services.AddScoped<IFlightPriceChangeChecker, FlightPriceChangeChecker>();
                 services.AddHostedService<PriceChangeWorker>();
             });

@@ -1,0 +1,38 @@
+name: Build
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  solution:
+    name: .NET 10 solution
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet restore FlightsNotificationsSystem.sln
+      - run: dotnet build FlightsNotificationsSystem.sln --configuration Release --no-restore
+  containers:
+    name: Container (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - AlertManagement.API
+          - UserManagement.API
+          - PriceFetcher
+          - FlightPriceChangeChecker
+          - Notification
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build -f "FlightNotificationSystem.${{ matrix.service }}/Dockerfile" .

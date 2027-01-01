@@ -9,10 +9,10 @@ public class FlightPriceFetcherService
     public FlightPriceFetcherService(ServiceBusClient serviceBusClient, IConfiguration configuration)
     {
         _serviceBusClient = serviceBusClient;
-        _queueName = configuration["ServiceBus:FlightPriceChangeQueue"];
+        _queueName = configuration["ServiceBus:FlightPriceChangeQueue"]!;
     }
 
-    public async Task FetchAndSendPriceChangeAsync()
+    public async Task FetchAndSendPriceChangeAsync(CancellationToken cancellationToken)
     {
         // Fetch flight prices from external sources
         var fetchedPrice = 100; // Example price
@@ -23,8 +23,8 @@ public class FlightPriceFetcherService
             UserId = "user123"
         };
 
-        var sender = _serviceBusClient.CreateSender(_queueName);
+        await using var sender = _serviceBusClient.CreateSender(_queueName);
         var message = new ServiceBusMessage(alertMessage.ToJson());
-        await sender.SendMessageAsync(message);
+        await sender.SendMessageAsync(message, cancellationToken);
     }
 }

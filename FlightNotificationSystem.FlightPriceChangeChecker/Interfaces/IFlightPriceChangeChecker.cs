@@ -1,12 +1,8 @@
-﻿using FlightNotificationSystem.Data;
-using FlightNotificationSystem.Notification.Interfaces;
+using FlightNotificationSystem.Data;
 
-namespace FlightNotificationSystem.FlightPriceChangeChecker.Interfaces
+namespace FlightNotificationSystem.FlightPriceChangeChecker.Interfaces;
+
+public interface IFlightPriceChangeChecker
 {
-
-    public interface IFlightPriceChangeChecker
-    {
-        Task CheckPriceChangesAsync(ApplicationDbContext dbContext, IQueueService queueService, INotificationService notificationService);
-    }
-
+    Task CheckPriceChangesAsync(ApplicationDbContext dbContext, IQueueService queueService, CancellationToken cancellationToken);
 }

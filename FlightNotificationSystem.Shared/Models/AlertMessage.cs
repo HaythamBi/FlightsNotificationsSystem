@@ -6,7 +6,7 @@ namespace FlightNotificationSystem.Shared.Models
     {
         public int FlightId { get; set; }
         public decimal Price { get; set; }
-        public string UserId { get; set; }
+        public required string UserId { get; set; }
 
         public string ToJson()
         {
@@ -15,7 +15,8 @@ namespace FlightNotificationSystem.Shared.Models
 
         public static AlertMessage FromJson(string json)
         {
-            return JsonSerializer.Deserialize<AlertMessage>(json);
+            return JsonSerializer.Deserialize<AlertMessage>(json)
+                ?? throw new JsonException("Expected a non-null alert message.");
         }
     }
 }

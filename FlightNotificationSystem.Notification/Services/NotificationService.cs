@@ -4,31 +4,36 @@ using FlightNotificationSystem.Shared.Models;
 
 public class NotificationService : INotificationService
 {
-    private readonly ServiceBusClient _serviceBusClient;
     private readonly ServiceBusProcessor _processor;
     private readonly ILogger<NotificationService> _logger;
 
     public NotificationService(ServiceBusClient serviceBusClient, IConfiguration configuration, ILogger<NotificationService> logger)
     {
-        _serviceBusClient = serviceBusClient;
-        var queueName = configuration["ServiceBus:FlightPriceChangeQueue"];
-        _processor = _serviceBusClient.CreateProcessor(queueName, new ServiceBusProcessorOptions());
+        var queueName = configuration["ServiceBus:FlightPriceChangeQueue"]!;
+        _processor = serviceBusClient.CreateProcessor(queueName, new ServiceBusProcessorOptions { AutoCompleteMessages = false });
         _logger = logger;
     }
 
-    public async Task StartProcessingAsync()
+    public async Task StartProcessingAsync(CancellationToken cancellationToken)
     {
         _processor.ProcessMessageAsync += MessageHandler;
         _processor.ProcessErrorAsync += ErrorHandler;
 
-        await _processor.StartProcessingAsync();
+        await _processor.StartProcessingAsync(cancellationToken);
         _logger.LogInformation("Started processing messages.");
     }
 
     public async Task StopProcessingAsync()
     {
-        await _processor.StopProcessingAsync();
-        await _processor.DisposeAsync();
+        try
+        {
+            if (_processor.IsProcessing)
+                await _processor.StopProcessingAsync();
+        }
+        finally
+        {
+            await _processor.DisposeAsync();
+        }
         _logger.LogInformation("Stopped processing messages.");
     }
 
@@ -41,7 +46,7 @@ public class NotificationService : INotificationService
         // Process the flight price change and notify users
         await SendNotificationAsync(alertMessage.UserId, "Price changed for your flight!");
 
-        await args.CompleteMessageAsync(args.Message);
+        await args.CompleteMessageAsync(args.Message, args.CancellationToken);
     }
 
     private Task ErrorHandler(ProcessErrorEventArgs args)

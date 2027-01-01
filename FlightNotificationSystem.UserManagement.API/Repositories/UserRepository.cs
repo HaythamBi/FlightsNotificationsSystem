@@ -18,9 +18,9 @@ namespace FlightNotificationSystem.UserManagement.API.Repositories
             return await _context.Users.ToListAsync();
         }
 
-        public async Task<User> GetUserByIdAsync(int id)
+        public async Task<User?> GetUserByIdAsync(int id)
         {
-            return await _context.Users.FindAsync(id) ?? new User();
+            return await _context.Users.FindAsync(id);
         }
 
         public async Task AddUserAsync(User user)
