@@ -1,10 +1,12 @@
 # Flights Notifications System
 
-A compact .NET 10 showcase of asynchronous backend services: register a traveler, configure a flight-price alert, process price observations and publish a notification when the price reaches the target.
+[![Build](https://github.com/HaythamBi/FlightsNotificationsSystem/actions/workflows/build.yml/badge.svg?branch=master)](https://github.com/HaythamBi/FlightsNotificationsSystem/actions/workflows/build.yml)
 
-The project demonstrates ASP.NET Core, EF Core, SQL Server, Azure Service Bus, background services, message contracts, cancellation and automated testing. It deliberately uses a deterministic price feed and a console notification sink rather than paid flight data or an email/push provider.
+An event-driven backend for tracking flight prices and notifying travelers when their target price is reached. Built as a compact engineering showcase with **.NET 10, ASP.NET Core, EF Core, SQL Server and Azure Service Bus**.
 
-## How it works
+The project simulates flight-price observations and delivers notifications to a structured console log, so no commercial flight-data, email or push-notification provider is required.
+
+## Architecture
 
 ```mermaid
 flowchart LR
@@ -17,32 +19,62 @@ flowchart LR
     Checker --> DB
     Checker --> Q2["flight-alert-notifications"]
     Q2 --> Notification["Notification worker"]
-    Notification --> Output["Structured console log"]
+    Notification --> Output["Console log"]
 ```
 
-- **Price fetcher** publishes typed `FlightPriceUpdated` observations for a demo flight (EUR 240, 180, 120, 240).
-- **Price checker** uses the alert's flight number and user ID, updates the last observed price, and publishes typed `AlertTriggered` messages.
-- **Notification worker** consumes only triggered alerts and logs the delivery event.
-- A target is reached when price is less than or equal to the threshold. Each alert notifies once while below target, re-arms above target, and can match on its first subsequent observation after registration or editing.
-- Invalid messages are dead-lettered; duplicate or older observations do not roll back state. Each consumer acknowledges a message only after handling it.
+1. Register a traveler through the User API and create a price alert through the Alert API.
+2. The price fetcher publishes a typed `FlightPriceUpdated` message to Service Bus.
+3. The checker updates the last observed price, evaluates each matching alert and publishes an `AlertTriggered` message when the target is reached.
+4. The notification worker consumes the alert message and writes a structured delivery log.
+
+**Example:** For a target price of €150, the simulated €240 → €180 → €120 sequence triggers an alert at €120. Further observations at or below €150 do not trigger another notification until the price rises above the target.
+
+### Engineering highlights
+
+- Independent message producers and consumers with explicit, typed contracts.
+- Scoped EF Core operations, validated API requests and cancellation-aware workers.
+- Threshold tracking per alert, including replay and stale-observation protection.
+- Explicit message completion, dead-lettering of invalid payloads and stable notification IDs on retries.
+- Automated relational tests and container builds in GitHub Actions.
+
+## Project structure
+
+| Project | Responsibility |
+| --- | --- |
+| [UserManagement.API](FlightNotificationSystem.UserManagement.API/) | Traveler management |
+| [AlertManagement.API](FlightNotificationSystem.AlertManagement.API/) | Flight price alert management |
+| [PriceFetcher](FlightNotificationSystem.PriceFetcher/) | Deterministic demo price observations |
+| [FlightPriceChangeChecker](FlightNotificationSystem.FlightPriceChangeChecker/) | Price persistence and threshold evaluation |
+| [Notification](FlightNotificationSystem.Notification/) | Alert consumption and console delivery |
+| [Data](FlightNotificationSystem.Data/) | EF Core models and SQL Server context |
+| [Shared](FlightNotificationSystem.Shared/) | Service Bus message contracts |
+| [Tests](FlightNotificationSystem.Tests/) | xUnit tests using SQLite and a recording publisher |
 
 ## Build and test
 
-Install the .NET 10 SDK.
+Install the .NET 10 SDK and run from the repository root:
 
 ```bash
 dotnet restore FlightsNotificationsSystem.sln
 dotnet build FlightsNotificationsSystem.sln --configuration Release --no-restore
-dotnet test FlightsNotificationsSystem.sln --configuration Release --no-build
+dotnet test FlightsNotificationsSystem.sln --configuration Release --no-build --no-restore
 ```
 
-The test project uses xUnit and an in-memory SQLite relational database with a recording publisher. Tests cover correct matching, boundary prices, repeat observations, re-arming, stale observations, new alerts at unchanged prices, failed publication and retry IDs, JSON contracts, and API creation behavior. GitHub Actions also builds each service's Docker image. No external credentials are needed for these checks.
+The automated tests cover alert matching, threshold boundaries, duplicates, re-arming, stale observations, retry behavior, JSON contracts and API creation. CI runs the tests and builds Docker images for all five services, without requiring Azure or SQL Server credentials.
+
+To build an individual container image from the repository root:
+
+```bash
+docker build -f FlightNotificationSystem.PriceFetcher/Dockerfile -t fns-price-fetcher .
+```
 
 ## Run the local demo
 
-The optional smoke script starts SQL Server and the Azure Service Bus emulator, creates a demo user and alert, runs the five applications locally, and verifies the notification and alert state. It requires Docker Compose, the .NET 10 SDK, Bash, curl and Python 3; ports 1433, 5672, 5300, 15042 and 15192 must be free. SQL Server and emulator containers are intended for compatible x64 hosts; Apple Silicon may require x86 emulation or an x64 machine.
+The [smoke script](scripts/demo-smoke.sh) starts local SQL Server and the Azure Service Bus emulator, creates a demo user and alert, launches the five services and checks the resulting notification and alert state.
 
-Review the [Service Bus emulator license](https://github.com/Azure/azure-service-bus-emulator-installer/blob/main/EMULATOR_EULA.txt) and [SQL Server license](https://go.microsoft.com/fwlink/?LinkId=746388). If you agree to both, opt in explicitly:
+**Prerequisites:** .NET 10 SDK, Docker Compose, Bash, curl, Python 3 and OpenSSL for the password example. Ports 1433, 5672, 5300, 15042 and 15192 must be available. The infrastructure images are intended for compatible x64 hosts; Apple Silicon may require x86 emulation or access to an x64 machine.
+
+Review the [Service Bus emulator license](https://github.com/Azure/azure-service-bus-emulator-installer/blob/main/EMULATOR_EULA.txt) and [SQL Server license](https://go.microsoft.com/fwlink/?LinkId=746388). If you agree to both:
 
 ```bash
 export ACCEPT_EULA=Y
@@ -50,34 +82,40 @@ export MSSQL_SA_PASSWORD="FNSa1-$(openssl rand -hex 16)"
 bash scripts/demo-smoke.sh
 ```
 
-The script exits once the matching notification is logged (normally after about 20 seconds of price observations) and stops its application processes. It leaves local infrastructure running; use `docker compose down` when you no longer need it. The SQL database is a disposable demo database, not a production schema or upgrade path.
+On success, the script reports that the notification worker received the matching alert and the API reports the target reached. It stops its application processes and prints the service log directory. When finished with the local infrastructure, run:
 
-To run services manually instead, start `docker compose up -d`, wait until `http://localhost:5300/health` succeeds, configure the environment below, and start the User API first with `Demo__InitializeDatabase=true` in Development to create an empty schema. Start the Alert API, checker, notification worker and fetcher in separate terminals. The included `.http` files show sample user/alert requests. Set a target of EUR 150 for `DEMO123` to see an alert when the quote reaches EUR 120.
+```bash
+docker compose down
+```
 
-## Configuration
+The live-emulator smoke test is optional and is not part of the credential-free CI checks.
 
-Provide connection strings through environment variables or .NET user secrets, never committed credentials.
+### Manual API exploration
 
-| Environment variable | Used by |
+For individual service runs, use the configuration below and the local infrastructure defined in [compose.yaml](compose.yaml). Initialize a fresh demo database through the User API first (Development mode with `Demo__InitializeDatabase=true`). Start the Alert API, checker, notification worker and fetcher afterward. The smoke script contains the local emulator connection settings and startup sequence.
+
+- [User API requests](FlightNotificationSystem.UserManagement.API/UserManagementApi.http)
+- [Alert API requests](FlightNotificationSystem.AlertManagement.API/AlertManagementApi.http)
+
+The default demo flight is `DEMO123`. If starting the applications with their local launch profiles, the sample HTTP files use ports 5042 and 5192; the smoke script uses separate ports 15042 and 15192 and generates a unique flight number.
+
+### Configuration
+
+Supply connection strings using environment variables or .NET user secrets. Tracked settings contain no real credentials; local secrets, environment files and generated archives are excluded by the repository ignore rules.
+
+| Environment variable | Used by / default |
 | --- | --- |
 | `ConnectionStrings__DefaultConnection` | User API, Alert API, checker |
 | `ServiceBus__ConnectionString` | Three workers |
-| `ServiceBus__PriceUpdatesQueue` | Fetcher, checker (default `flight-price-updates`) |
-| `ServiceBus__NotificationsQueue` | Checker, notification worker (default `flight-alert-notifications`) |
-| `DemoFlight__FlightNumber`, `DemoFlight__Airline` | Fetcher (default `DEMO123`, `Demo Airways`) |
-| `Demo__InitializeDatabase` | User API (Development only; opt-in disposable schema creation) |
+| `ServiceBus__PriceUpdatesQueue` | Fetcher and checker: `flight-price-updates` |
+| `ServiceBus__NotificationsQueue` | Checker and notification worker: `flight-alert-notifications` |
+| `DemoFlight__FlightNumber` | Fetcher: `DEMO123` |
+| `DemoFlight__Airline` | Fetcher: `Demo Airways` |
+| `Demo__InitializeDatabase` | User API: opt-in, Development only |
 
-For a local container build, run from the repository root:
+## Scope and trade-offs
 
-```bash
-docker build -f FlightNotificationSystem.PriceFetcher/Dockerfile -t fns-price-fetcher .
-```
-
-## Deliberate design limits
-
-- A flight number identifies one demo flight; all prices use EUR. Real itineraries, dates, currencies and external providers are out of scope.
-- The demo uses one checker instance and a shared SQL database. The database and Service Bus writes are not transactionally atomic: notification IDs are stable on retry, and the emulator notification queue enables duplicate detection. A crash or retry outside the deduplication window can still cause duplicates. This is not an exactly-once system.
-- The APIs are for isolated local development without authentication. Do not expose them publicly or use real traveler records.
-- Schema initialization uses EF Core `EnsureCreated` on a fresh demo database. A database previously created from another version needs a new empty database, not automatic destructive migration.
-
-No Kubernetes, distributed orchestration framework, production delivery provider or transactional outbox is necessary for this small demonstration.
+- The demo models one flight per flight number and prices in EUR; real itineraries and commercial data providers are outside its scope.
+- One checker instance processes observations sequentially. Database writes and Service Bus sends are not atomic; stable notification IDs and broker duplicate detection reduce duplicates but do not guarantee exactly-once delivery.
+- The APIs are unauthenticated and intended for isolated local development with synthetic traveler data.
+- Schema initialization uses EF Core `EnsureCreated` against a fresh, disposable database. It is not a migration or production deployment mechanism.
